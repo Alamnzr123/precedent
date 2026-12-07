@@ -1,0 +1,19 @@
+# One-command checks. No Meko account needed for `sim` and `check-sql`; `spike` needs a filled-in .env.
+#   docker compose run --rm sim          # does cycle 2 beat cycle 1 on the synthetic world?
+#   docker compose run --rm check-sql    # do db/*.sql views agree with the JS reference?
+#   docker compose run --rm spike        # read-only: dump real Meko tool schemas to docs/meko-tools.json
+services:
+  sim:
+    build: .
+    command: ["npm", "run", "sim"]
+  check-sql:
+    build: .
+    command: ["npm", "run", "check:sql"]
+  spike:
+    build: .
+    command: ["npm", "run", "spike"]
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./docs:/app/docs

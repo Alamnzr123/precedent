@@ -1,0 +1,123 @@
+# Precedent: campaign agents that decide by precedent
+
+Built on **Meko** (the context engine by YugabyteDB) for **ContextCon, Challenge 04: Campaigns That Know the Customer**.
+
+Six agents plan, write, check and measure lifecycle campaigns for a fictional vehicle-financing company. Every decision is
+recorded with its reasoning. After results arrive, an Analyst proposes **candidate precedents**, each with the exact SQL
+that proves it. A **human** reviews them, and only promoted precedents enter Meko shared memory. In the next cycle the
+Strategist must **cite or overrule** every promoted precedent, and the system is allowed to **challenge** its own
+earlier learnings when new evidence disagrees.
+
+Customers, brand and data are **fictional and simulated**. Customers in payment difficulty never receive credit offers.
+
+## Results on Meko (live run, 7 December 2026)
+
+| What | Result |
+|---|---|
+| Cycle 1, fully randomized | 14,767 sends; the Analyst proposed 11 candidate precedents (P-001 to P-011), each with its SQL evidence |
+| Human review | 7 promoted to Meko shared memory, 4 kept as candidates (low confidence, z below 2.5) |
+| Cycle 2, fresh cohort | conversion **6.63% to 10.19%** (+54%, n = 9,685), with 15% of sends still exploring |
+| Citations | **7 of 7** cycle-2 changes cite a promoted precedent; code rejects a plan that skips one or uses a candidate |
+| Self-correction | P-007 (WhatsApp for drifting customers) was **challenged**: re-contact on the same channel converted at x0.48 (z -7.7). The narrower P-012 "first contact only" (n = 2,424, z 7.7) was promoted for cycle 3 |
+| Compliance | 20 of 20 messages approved after review; drifting customers never get a credit offer; up to two revision rounds |
+| Context gate | the copy agents run as a second Meko user; Meko itself refuses customer-vault and refuses writes to brand-kit (`npm run gate:probe`: 12 of 12 OK) |
+| Tokens | Strategist prompt 1,297 tokens with Meko vs 5,927 when stuffing the whole kit and all precedents (4.6x), about 330,000 with raw data |
+
+The lift is a property of the simulator (`sim/world.mjs`), which has a hidden response model. It shows the loop finds and
+uses real signal; it is **not** a claim about real-world campaigns.
+
+## How it works
+
+```
+                    contracts.mjs + one Meko user per role
+Strategist ─┐                                  ┌─ customer-vault  customer records, Postgres in Meko AMP   ← Segmenter only
+Segmenter ──┤                                  │
+Copywriter ─┼── ContextGate ── Meko MCP ───────┼─ brand-kit       voice, products, compliance rules       ← read only
+Channel ────┤   (code)         (enforced)      │
+Compliance ─┤                                  └─ campaign-ops    decisions, sends, outcomes, precedents,
+Analyst ────┘                                                     memory, traces, artifacts (Postgres in Meko AMP)
+```
+
+1. **Segmenter** reads customer-vault (the only agent with its database credentials) and writes pseudonymous audiences to campaign-ops.
+2. **Strategist** recalls promoted precedents with `memory_get_all(promoted=true)`, cross-checks them against SQL, and must follow or overrule each one with a reason. Consent is never accepted as a reason, because the Channel planner enforces it in code.
+3. **Copywriter** writes one message per segment and angle from brand-kit chunks (`knowledgebase_search`). It never sees customer data.
+4. **Compliance Guard** reviews every message: an LLM review against the brand-kit rules plus hard checks in code (opt-out, no amounts, no threats, no lateness wording, no credit offers to drifting customers, "sesuai persetujuan kredit" and "cek total biaya di aplikasi" on every credit offer). REVISE goes back to the Copywriter, VETO is final.
+5. **Channel planner** sends only on channels the customer consented to.
+6. **Analyst** tests every lever with a two-proportion z-test in SQL (`db/campaign_ops.sql`), stores the query with each candidate, and challenges a promoted precedent only when the opposite result is significant (z of -2 or lower).
+7. **A human** promotes or rejects candidates in the Learning Review screen or `npm run review`. Promotion is one-way in Meko, so the screen asks you to type the precedent id.
+
+## Meko features used
+
+| Meko | In Precedent |
+|---|---|
+| Datapacks and sharing (Owner, Contributor, Viewer) | Three datapacks; the copy agents' Meko user is Viewer on brand-kit, Contributor on campaign-ops and has no access to customer-vault |
+| AMP Postgres clusters | customer-vault and campaign-ops each run their own cluster inside their datapack (`npm run amp`) |
+| Conversations and messages | One conversation per agent per cycle; every decision written as a trace with reasoning and plan |
+| Memory (`memory_add`, read back) | Candidate precedents, written by the Analyst and verified by reading them back |
+| `memory_promote` and `memory_get_all(promoted)` | Human-approved precedents become shared memory that the Strategist recalls |
+| Knowledge base search | Brand voice, product sheet and compliance rules for the Strategist, Copywriter and Compliance Guard |
+| Artifacts | Evidence per cycle, the copy library and the token report, stored with their content hash |
+| `track_token_usage` | Every LLM call is logged per agent |
+
+## Screens
+
+`npm run ui` opens http://localhost:3000 (bound to 127.0.0.1):
+- **Cycle Diff**: cycle 1 vs cycle 2, every change with its precedent, evidence and status (followed, challenged).
+- **Learning Review**: candidates with n, rate, lift, z and the evidence query; promote, keep or reject.
+- **Context Gate**: the contract matrix and every denied attempt, split into refusals by Meko itself and by our code.
+
+## Run it yourself
+
+Requirements: Node 22.9 or newer, a free Meko account (plus a second one for the isolation test), and an LLM key
+(Gemini, or any OpenAI-compatible provider such as Groq).
+
+```bash
+npm install
+npm run sim                 # no account needed: does the loop beat random on the synthetic world?
+npm run check:sql           # no account needed: do the SQL views match the JS reference?
+cp .env.example .env        # fill in MEKO_API_KEY and an LLM key
+npm run spike               # prints your datapacks and their ids; copy them into .env
+```
+
+In the Meko portal: create the datapacks `customer-vault`, `brand-kit` and `campaign-ops`, and upload the three files in
+`brand-kit/` to the brand-kit knowledge base. Then:
+
+```bash
+npm run amp -- create customer-vault 0.25 2Gi    # Postgres cluster reachable only from your IP
+npm run amp -- create campaign-ops 0.25 2Gi
+npm run amp                                       # copy each endpoint address into MEKO_PG_*_ADDR
+npm run db:load                                   # schemas + 30,000 fictional customers
+npm run llm:check
+npm run cycle1                                    # explore, measure, propose candidates
+npm run review                                    # or use the Learning Review screen
+npm run cycle2                                    # cite or overrule, then measure again
+npm run creative -- --cycle 2                     # copy library + compliance review
+npm run ui
+```
+
+Optional, to prove isolation at the Meko level: share brand-kit (Viewer) and campaign-ops (Contributor) with a second
+Meko user, put its key in `MEKO_API_KEY_COPYWRITER`, `_CHANNEL`, `_COMPLIANCE` and `_STRATEGIST`, then run
+`npm run gate:probe`. `npm run tokens` writes `docs/token-comparison.md`.
+
+If the database connection drops after your home IP changes: `npm run amp -- check`, then `npm run amp -- reopen <datapack>`
+(new endpoint for your current IP; data and password stay).
+
+## Repository
+
+| Path | What |
+|---|---|
+| `sim/` | Synthetic world with a hidden response model, self-check, SQL parity test |
+| `db/` | Schemas, segment view, lift and z-score views, repeat-contact view |
+| `brand-kit/` | Brand voice, product sheet, compliance and responsible-lending rules |
+| `orchestrator/src/` | Agents, Meko client, contracts and gate, AMP tools, review, UI server, probes |
+| `ui/index.html` | The three screens |
+| `docs/` | Token comparison and the demo video script |
+
+Not verified: the Dockerfile and docker-compose.yml were written but not run.
+
+## Rules we hold ourselves to
+
+- Persistence is control flow: code writes to Meko and SQL, never the model on its own; every memory write is read back.
+- Causal claims come only from randomized (`arm = 'explore'`) sends; repeat-contact comparisons stay within one cohort.
+- A candidate is never used; only human-promoted precedents steer the agents.
+- Customer data stays in customer-vault: no other agent, and no LLM call, receives it.
