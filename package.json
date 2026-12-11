@@ -2,7 +2,7 @@
   "name": "precedent",
   "version": "0.1.0",
   "private": true,
-  "description": "Campaign agents that decide by precedent \u2014 built on Meko for ContextCon (Challenge 04).",
+  "description": "Campaign agents that decide by precedent — built on Meko for ContextCon (Challenge 04).",
   "type": "module",
   "engines": {
     "node": ">=22.9"
@@ -21,7 +21,9 @@
     "cycle2": "node --env-file-if-exists=.env orchestrator/src/cycle2.mjs",
     "ui": "node --env-file-if-exists=.env orchestrator/src/ui_server.mjs",
     "gate:probe": "node --env-file-if-exists=.env orchestrator/src/gate_probe.mjs",
-    "tokens": "node --env-file-if-exists=.env orchestrator/src/token_compare.mjs"
+    "tokens": "node --env-file-if-exists=.env orchestrator/src/token_compare.mjs",
+    "test": "node --test test/*.test.mjs",
+    "truth": "node --env-file-if-exists=.env orchestrator/src/truth.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.10.0",

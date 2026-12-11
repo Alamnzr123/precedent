@@ -1,6 +1,6 @@
 # Token comparison: Meko context vs stuffing the prompt
 
-Generated 2026-12-07T10:17:42.273Z by `npm run tokens` from the live campaign-ops data. Model: openai/gpt-oss-120b.
+Generated 2026-12-11T12:30:29.994Z by `npm run tokens` from the live campaign-ops data. Model: openai/gpt-oss-120b.
 Counted rows are the input tokens reported by the LLM API for that exact prompt. Estimated rows were never sent
 (raw data does not fit, and customer data must not leave the vault); they use the measured ratio of
 0.324 tokens per character.

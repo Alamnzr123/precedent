@@ -101,6 +101,10 @@ const FX = {
 };
 const REPEAT_CHANNEL_PENALTY = 0.5; // channel fatigue: halves the rate per prior contact on the SAME channel
 
+// Exported ONLY for the evaluation script (npm run truth) and the tests. No agent imports this:
+// the agents must rediscover these effects from cycle data via SQL.
+export const GROUND_TRUTH = { BASE, FX, REPEAT_CHANNEL_PENALTY };
+
 export function conversionProb(seg, arm, priorOnChannel) {
   let p = BASE[seg] * FX.angle[seg][arm.angle] * FX.channel[seg][arm.channel] * FX.slot[seg][arm.slot];
   if (priorOnChannel > 0) p *= REPEAT_CHANNEL_PENALTY ** priorOnChannel;

@@ -4,3 +4,6 @@ node_modules/
 !.env.example
 docs/meko-*.json
 *.log
+gallery
+CARA_PASANG.md
+docs/video-script.md
